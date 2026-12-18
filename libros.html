@@ -167,6 +167,8 @@
 <div id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sheetBody"></div></div>
 <input id="csvIn" type="file" accept=".csv,text/csv" class="hidden" onchange="importCSV(event)">
 
+<!-- Fuentes de datos opcionales al lado del HTML (desde file:// solo se pueden leer como <script>). libros.csv -> libros.js con csv-a-js.py -->
+<script src="libros.js"></script>
 <script>
 const KEY = 'libros.v1';
 const $ = id => document.getElementById(id);
@@ -905,7 +907,21 @@ let savedTheme = null; try { savedTheme = localStorage.getItem('libros.theme'); 
 applyTheme(THEMES.some(x => x[0] === savedTheme) ? savedTheme : 'auto');
 let savedLang = null; try { savedLang = localStorage.getItem('libros.lang'); } catch {}
 applyLang(savedLang || (/^gl/i.test(navigator.language || '') ? 'gl' : 'es'));
-ensureReaders(); render(); initFile(); fbStart();
+/* Importa las fuentes cargadas por <script> (window.LIBROS_FUENTES) solo cuando su contenido cambia,
+   para que no reaparezcan libros o lecturas que se borraron a mano. importText une sin duplicar. */
+function importSources() {
+  const src = window.LIBROS_FUENTES || []; if (!src.length) return;
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem('libros.fuentes')) || {}; } catch {}
+  let changed = false;
+  for (const f of src) {
+    let h = 5381; for (let i = 0; i < f.csv.length; i++) h = (h * 33 ^ f.csv.charCodeAt(i)) >>> 0;
+    if (seen[f.nombre] === h) continue;
+    const r = importText(f.csv.replace(/^\ufeff/, ''));
+    if (!r.err) { seen[f.nombre] = h; changed = true; }
+  }
+  if (changed) { try { localStorage.setItem('libros.fuentes', JSON.stringify(seen)); } catch {} save(); }
+}
+ensureReaders(); importSources(); render(); initFile(); fbStart();
 </script>
 </body>
 </html>
