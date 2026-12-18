@@ -265,6 +265,10 @@ const GL = {
   "Archivo vinculado: {n} — pulsa «Reconectar archivo».": "Ficheiro ligado: {n} — preme «Reconectar ficheiro».",
   "No se pudo leer el archivo vinculado: ": "Non se puido ler o ficheiro ligado: ",
   "Colección": "Colección",
+  "Estilo": "Estilo",
+  "Idioma": "Idioma",
+  "Estilos más leídos": "Estilos máis lidos",
+  "Idiomas de las lecturas": "Idiomas das lecturas",
   "opcional": "opcional",
   "Lectores/as": "Lectores/as",
   "Buscar lector/a o curso…": "Buscar lector/a ou curso…",
@@ -381,13 +385,20 @@ const fabLabel = () => tab === 'books' ? tr('Añadir libro') : tab === 'readers'
 function addAction() { tab === 'books' ? bookSheet() : tab === 'readers' ? readerSheet() : 0; }
 
 /* ---------- Libros ---------- */
+/* datalist con los valores ya usados en un campo del libro (colección, estilo, idioma) */
+function opts(id, k) {
+  const m = new Map(); for (const b of db.books) if (b[k]) m.set(norm(b[k]), b[k].trim());
+  return `<datalist id="${id}">${[...m.values()].sort((a, c) => a.localeCompare(c, 'es')).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+}
 function bookSheet(id) {
   const b = id ? bookById(id) : null, rs = b ? readsOf(b.id) : [];
   openSheet(`<h2>${b ? tr('Editar libro') : tr('Añadir libro')}</h2>
     <form id="bf">
       <div class="f"><label>${tr('Título')} *</label><input id="bTitle" required autocomplete="off" value="${esc(b?.title || '')}"></div>
       <div class="f"><label>${tr('Autor')}</label><input id="bAuthor" autocomplete="off" value="${esc(b?.author || '')}"></div>
-      <div class="f"><label>${tr('Colección')} <small>(${tr('opcional')})</small></label><input id="bColl" autocomplete="off" value="${esc(b?.collection || '')}"></div>
+      <div class="f"><label>${tr('Colección')} <small>(${tr('opcional')})</small></label><input id="bColl" list="bColls" autocomplete="off" value="${esc(b?.collection || '')}">${opts('bColls', 'collection')}</div>
+      <div class="two"><div class="f"><label>${tr('Estilo')}</label><input id="bGenre" list="bGenres" autocomplete="off" value="${esc(b?.genre || '')}">${opts('bGenres', 'genre')}</div>
+        <div class="f"><label>${tr('Idioma')}</label><input id="bLang" list="bLangs" autocomplete="off" value="${esc(b?.lang || '')}">${opts('bLangs', 'lang')}</div></div>
       <div class="f"><label>${tr('ISBN / Notas')}</label><input id="bNote" autocomplete="off" value="${esc(b?.note || '')}"></div>
       ${b ? `<div class="sec" style="margin-top:6px">${tr('Lecturas')}</div>
         ${rs.map(r => `<div class="rd"><span>${fmt(r.date)} · ${esc(r.who) || tr('Sin lector/a')}</span><button type="button" onclick="delRead('${r.id}','${b.id}')" aria-label="${tr('Borrar esta lectura')}">✕</button></div>`).join('')}
@@ -397,7 +408,7 @@ function bookSheet(id) {
     </form>`);
   $('bf').onsubmit = e => {
     e.preventDefault();
-    const d = { title: $('bTitle').value.trim(), author: $('bAuthor').value.trim(), collection: $('bColl').value.trim(), note: $('bNote').value.trim() };
+    const d = { title: $('bTitle').value.trim(), author: $('bAuthor').value.trim(), collection: $('bColl').value.trim(), genre: $('bGenre').value.trim(), lang: $('bLang').value.trim(), note: $('bNote').value.trim() };
     if (b) Object.assign(b, d); else db.books.push({ id: uid(), ...d });
     save(); closeSheet(); render();
   };
@@ -439,25 +450,25 @@ function renderBooks() {
   $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Pendientes')], ['read', tr('Leídos')]]
     .map(([k, n]) => `<button class="chip ${rFilter === k ? 'on' : ''}" onclick="rFilter='${k}';PAGE.books=0;renderBooks()">${n} (${count(k)})</button>`).join('');
   const q = norm($('bSearch').value);
-  const list = db.books.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + b.note + ' ' + uniqNames(RS[b.id]).join(' ')).includes(q));
+  const list = db.books.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + uniqNames(RS[b.id]).join(' ')).includes(q));
   const empty = `<div class="empty">${db.books.length ? tr('Ningún libro coincide.') : tr('Aún no hay libros.<br>Pulsa <b>+</b> para añadir el primero.')}</div>`;
   if (!list.length) { $('bookList').innerHTML = empty; return; }
   const badge = b => RS[b.id].length ? `<span class="badge b-avail">${tr('Leído')}</span>` : `<span class="badge b-loaned">${tr('Pendiente')}</span>`;
   const act = (b, sm) => `<button class="btn ${RS[b.id].length ? '' : 'primary'} ${sm}" onclick="readSheet('${b.id}')">${tr('Marcar leído')}</button>`;
   if (isDesk()) {
-    const val = { title: b => b.title, author: b => b.author, collection: b => b.collection, note: b => b.note, read: b => RS[b.id][0]?.date || '', who: b => uniqNames(RS[b.id]).join(', ') };
+    const val = { title: b => b.title, author: b => b.author, collection: b => b.collection, genre: b => b.genre, lang: b => b.lang, note: b => b.note, read: b => RS[b.id][0]?.date || '', who: b => uniqNames(RS[b.id]).join(', ') };
     const g = val[SORT.books.k];
     const rows = paginate([...list].sort((a, b) => SORT.books.d * cmp(g(a), g(b)) || a.title.localeCompare(b.title)), 'books');
     $('bookList').innerHTML = `<div class="tw"><table class="tbl"><thead><tr>
-      ${th('books','title',tr('Título'))}${th('books','author',tr('Autor'))}${th('books','collection',tr('Colección'))}${th('books','note',tr('ISBN / Notas'))}${th('books','read',tr('Leído el'))}${th('books','who',tr('Lectores/as'))}<th></th></tr></thead><tbody>
-      ${rows.map(b => { const rs = RS[b.id]; return `<tr class="click" onclick="bookSheet('${b.id}')" title="${tr('Editar')}"><td><b>${esc(b.title)}</b>${dup(b)}</td><td>${esc(b.author)}</td><td>${esc(b.collection)}</td><td>${esc(b.note)}</td>
+      ${th('books','title',tr('Título'))}${th('books','author',tr('Autor'))}${th('books','collection',tr('Colección'))}${th('books','genre',tr('Estilo'))}${th('books','lang',tr('Idioma'))}${th('books','note',tr('ISBN / Notas'))}${th('books','read',tr('Leído el'))}${th('books','who',tr('Lectores/as'))}<th></th></tr></thead><tbody>
+      ${rows.map(b => { const rs = RS[b.id]; return `<tr class="click" onclick="bookSheet('${b.id}')" title="${tr('Editar')}"><td><b>${esc(b.title)}</b>${dup(b)}</td><td>${esc(b.author)}</td><td>${esc(b.collection)}</td><td>${esc(b.genre)}</td><td>${esc(b.lang)}</td><td>${esc(b.note)}</td>
         <td>${rs.length ? fmt(rs[0].date) + (rs.length > 1 ? ` <span class="sub" style="display:inline">(${rs.length})</span>` : '') : badge(b)}</td><td>${esc(uniqNames(rs).join(', '))}</td><td class="r" onclick="event.stopPropagation()">${act(b, 'sm')}</td></tr>`; }).join('')}
       </tbody></table></div>`;
     return;
   }
   $('bookList').innerHTML = paginate([...list].sort((a, b) => a.title.localeCompare(b.title)), 'books').map(b => { const rs = RS[b.id]; return `<div class="item">
       <div class="row"><div class="grow click" onclick="bookSheet('${b.id}')"><div class="t">${esc(b.title)}${dup(b)}</div>
-        <div class="sub">${esc([b.author, b.collection, b.note].filter(Boolean).join(' · ')) || '&nbsp;'}</div>
+        <div class="sub">${esc([b.author, b.collection, b.genre, b.lang, b.note].filter(Boolean).join(' · ')) || '&nbsp;'}</div>
         ${rs.slice(0, 3).map(r => `<div class="sub">${tr('Leído el')} ${fmt(r.date)}${r.who ? ' · ' + esc(r.who) : ''}</div>`).join('')}${rs.length > 3 ? `<div class="sub">${tr('y {n} más…', { n: rs.length - 3 })}</div>` : ''}</div>${badge(b)}</div>
       <div class="acts">${act(b, '')}</div>
     </div>`; }).join('');
@@ -540,17 +551,19 @@ function statCard(title, items, lead) {
 function renderStats() {
   if (tab !== 'stats') return;
   const reads = db.reads, add = (m, k, label) => { if (!k) return; (m[k] = m[k] || { label, n: 0 }).n++; };
-  const byBook = {}, byReader = {}, byAuthor = {}, byColl = {}, byYear = {};
+  const byBook = {}, byReader = {}, byAuthor = {}, byColl = {}, byYear = {}, byGenre = {}, byLang = {};
   for (const r of reads) {
     const b = bookById(r.bookId); if (!b) continue;
     add(byBook, dupKey(b), b.title);
     add(byReader, norm(r.who), readerByName(r.who)?.name || r.who);
     add(byAuthor, norm(b.author), b.author);
     if (b.collection) add(byColl, norm(b.collection), b.collection);
+    if (b.genre) add(byGenre, norm(b.genre), b.genre);
+    if (b.lang) add(byLang, norm(b.lang), b.lang);
     add(byYear, r.date.slice(0, 4), r.date.slice(0, 4));
   }
   const lead = items => items.length && items[0].color !== OTHER_COLOR ? `${tr('El primero')}: <b>${esc(items[0].label)}</b> (${tr(items[0].n === 1 ? '{n} lectura' : '{n} lecturas', { n: items[0].n })})` : '';
-  const books = topN(byBook), readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), years = topN(byYear);
+  const books = topN(byBook), readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), genres = topN(byGenre), langs = topN(byLang), years = topN(byYear);
   const readIds = new Set(reads.map(r => r.bookId)), nRead = db.books.filter(b => readIds.has(b.id)).length;
   const state = [{ label: tr('Leídos'), n: nRead, color: 'var(--ok)' }, { label: tr('Pendientes'), n: db.books.length - nRead, color: 'var(--loan)' }].filter(x => x.n);
   $('stats').innerHTML = statToggle() + `<div class="kpis">
@@ -564,6 +577,8 @@ function renderStats() {
       ${statCard(tr('Lectores/as con más lecturas'), readers, lead(readers))}
       ${statCard(tr('Autores más leídos'), authors, lead(authors))}
       ${statCard(tr('Colecciones más leídas'), colls, lead(colls))}
+      ${statCard(tr('Estilos más leídos'), genres, lead(genres))}
+      ${statCard(tr('Idiomas de las lecturas'), langs, lead(langs))}
       ${statCard(tr('Años con más lecturas'), years, lead(years))}
     </div>`;
 }
@@ -677,9 +692,11 @@ function dataSheet() {
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const ALIASES = {
   collection: ['collection','coleccion','serie','coleccion/serie'],
+  genre: ['estilo','tipo','genero','genre','type','categoria'],
+  lang: ['idioma','lingua','language','lang'],
   course: ['course','curso','clase','grupo'],
   who: ['lector','lectora','lector/a','lectores','persona','persoa','reader','who','leido por','lido por','quien'],
-  read: ['fecha lectura','fecha de lectura','fecha fin lectura','leido','read','read date','finished','data lectura','data de lectura','lido','fecha fin','fin lectura'],
+  read: ['fecha lectura','fecha de lectura','fecha fin lectura','leido','read','read date','finished','data lectura','data de lectura','lido','fecha fin','fin lectura','fecha','data','date'],
   title: ['title','titulo','libro','book','nombre','name'],
   author: ['author','autor'],
   note: ['notes','note','notas','nota','isbn','isbn / notes','isbn / notas','observaciones'],
@@ -719,14 +736,14 @@ function toISO(v) {   // acepta AAAA-MM-DD o DD/MM/AAAA (día primero)
 }
 const csvCell = v => /[",;\n\r]/.test(v ?? '') ? '"' + String(v).replace(/"/g, '""') + '"' : String(v ?? '');
 function csvText() {   // una fila por lectura; libros sin lecturas, una fila con lector y fecha vacíos
-  const rows = [['Título','Autor','Colección','Notas','Lector','Fecha lectura','ID']];
+  const rows = [['Título','Autor','Colección','Estilo','Idioma','Notas','Lector','Fecha lectura','ID']];
   for (const b of db.books) {
     const rs = readsOf(b.id).reverse();
-    if (!rs.length) rows.push([b.title, b.author, b.collection || '', b.note, '', '', b.id]);
-    for (const r of rs) rows.push([b.title, b.author, b.collection || '', b.note, r.who, r.date, b.id]);
+    if (!rs.length) rows.push([b.title, b.author, b.collection || '', b.genre || '', b.lang || '', b.note, '', '', b.id]);
+    for (const r of rs) rows.push([b.title, b.author, b.collection || '', b.genre || '', b.lang || '', b.note, r.who, r.date, b.id]);
   }
   const used = new Set(db.reads.map(r => norm(r.who)));   // lectores sin lecturas: fila propia, sin título
-  for (const r of db.readers) if (!used.has(norm(r.name))) rows.push(['', '', '', '', r.name, '', '']);
+  for (const r of db.readers) if (!used.has(norm(r.name))) rows.push(['', '', '', '', '', '', r.name, '', '']);
   return 'sep=,\r\n' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 }
 function exportCSV() {
@@ -755,7 +772,8 @@ function importText(text) {
       b = hasRead ? same[0] : same.find(x => !claimed.has(x.id));
       if (b && !hasRead) claimed.add(b.id);
     }
-    if (!b) { b = { id: bid || uid(), title, author: cell(row, 'author'), collection: cell(row, 'collection'), note: cell(row, 'note') }; db.books.push(b); nb++; if (!bid && !hasRead) claimed.add(b.id); }
+    if (b) for (const k of ['collection', 'genre', 'lang']) if (!b[k] && cell(row, k)) b[k] = cell(row, k);   // completa campos vacíos
+    if (!b) { b = { id: bid || uid(), title, author: cell(row, 'author'), collection: cell(row, 'collection'), genre: cell(row, 'genre'), lang: cell(row, 'lang'), note: cell(row, 'note') }; db.books.push(b); nb++; if (!bid && !hasRead) claimed.add(b.id); }
     ensureReader(who);
     if (hasRead && !db.reads.some(r => r.bookId === b.id && norm(r.who) === norm(who) && r.date === date)) { db.reads.push({ id: uid(), bookId: b.id, who, date }); nr++; }
   }
