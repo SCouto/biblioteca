@@ -8,14 +8,14 @@
 <style>
   :root {
     --bg:#f4f4f1; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3df; --accent:#3f7d1f; --on-accent:#fff;
-    --ok:#1e7e34; --ok-bg:#e3f4e7; --loan:#a35c00; --loan-bg:#fdf0da; --late:#c62828; --late-bg:#fde7e7; --chip:#e9e9e5;
+    --ok:#1e7e34; --ok-bg:#e3f4e7; --loan:#a35c00; --loan-bg:#fdf0da; --late:#c62828; --late-bg:#fde7e7; --want:#6a3fb5; --want-bg:#efe8fb; --rd:#1f5fa8; --rd-bg:#e3eefb; --chip:#e9e9e5;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) { --bg:#141416; --card:#202024; --ink:#f2f2f4; --muted:#9a9aa2; --line:#33333a; --accent:#8fd35a; --on-accent:#10200a;
-      --ok:#7bd88f; --ok-bg:#16301d; --loan:#ffc069; --loan-bg:#3a2a0e; --late:#ff8a80; --late-bg:#3d1a1a; --chip:#2c2c32; }
+      --ok:#7bd88f; --ok-bg:#16301d; --loan:#ffc069; --loan-bg:#3a2a0e; --late:#ff8a80; --late-bg:#3d1a1a; --want:#c6a8ff; --want-bg:#2c2242; --rd:#8cc4ff; --rd-bg:#182b40; --chip:#2c2c32; }
   }
   :root[data-theme="dark"] { --bg:#141416; --card:#202024; --ink:#f2f2f4; --muted:#9a9aa2; --line:#33333a; --accent:#8fd35a; --on-accent:#10200a;
-      --ok:#7bd88f; --ok-bg:#16301d; --loan:#ffc069; --loan-bg:#3a2a0e; --late:#ff8a80; --late-bg:#3d1a1a; --chip:#2c2c32; }
+      --ok:#7bd88f; --ok-bg:#16301d; --loan:#ffc069; --loan-bg:#3a2a0e; --late:#ff8a80; --late-bg:#3d1a1a; --want:#c6a8ff; --want-bg:#2c2242; --rd:#8cc4ff; --rd-bg:#182b40; --chip:#2c2c32; }
   :root[data-theme="light"] { color-scheme:light; }
   :root[data-theme="dark"] { color-scheme:dark; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -50,6 +50,8 @@
   .badge { flex:none; font-size:13px; font-weight:650; padding:4px 11px; border-radius:20px; white-space:nowrap; }
   .b-loaned { color:var(--loan); background:var(--loan-bg); }
   .b-late { color:var(--late); background:var(--late-bg); }
+  .ws { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; white-space:nowrap; } .wsl { margin-top:6px; } .ws .badge { font-size:12px; padding:2px 8px; }
+  .b-want { color:var(--want); background:var(--want-bg); } .b-reading { color:var(--rd); background:var(--rd-bg); }
   .b-returned, .b-avail { color:var(--ok); background:var(--ok-bg); }
   .dates { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; font-size:15px; }
   .dates small { display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
@@ -181,7 +183,8 @@ const PAGE_SIZE = 25, PAGE = { books: 0, readers: 0 };
 function load() { let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch {} return normDb(d); }
 function normDb(d) {
   d = d && typeof d === 'object' ? d : {};
-  d.books = d.books || []; d.readers = d.readers || []; d.reads = d.reads || [];
+  d.books = d.books || []; d.readers = d.readers || []; d.reads = d.reads || []; d.states = d.states || [];
+  d.books.forEach(b => { if (b.state) d.states.push({ id: 's' + Math.random().toString(36).slice(2, 9), bookId: b.id, who: '', state: b.state }); delete b.state; });
   d.books.forEach((b, i) => { if (b.read) d.reads.push({ id: 'm' + i + Math.random().toString(36).slice(2, 7), bookId: b.id, who: '', date: b.read }); delete b.read; });   // versión anterior: una fecha por libro
   return d;
 }
@@ -201,7 +204,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const bookById = id => db.books.find(b => b.id === id);
 const readerByName = n => { const k = norm(n || ''); return k ? db.readers.find(r => norm(r.name) === k) : null; };
 function ensureReader(name) { name = (name || '').trim(); if (!name) return null; return readerByName(name) || (db.readers.push({ id: uid(), name }), db.readers[db.readers.length - 1]); }
-function ensureReaders() { for (const r of db.reads) ensureReader(r.who); }
+function ensureReaders() { for (const r of [...db.reads, ...db.states]) ensureReader(r.who); }
+const statesOf = bookId => db.states.filter(s => s.bookId === bookId).sort((a, c) => a.who.localeCompare(c.who, 'es'));
 const readsOf = bookId => db.reads.filter(r => r.bookId === bookId).sort((a, b) => b.date.localeCompare(a.date));
 /* Paginación: devuelve la parte visible de la lista y pinta los botones en #pg-<key> */
 function paginate(list, key) {
@@ -272,6 +276,13 @@ const GL = {
   "Idioma": "Idioma",
   "Estilos más leídos": "Estilos máis lidos",
   "Desde": "Desde",
+  "Estado": "Estado",
+  "Estado…": "Estado…",
+  "Lectura o estado": "Lectura ou estado",
+  "Añadir lectura o estado": "Engadir lectura ou estado",
+  "¿Quitar este estado?": "Quitar este estado?",
+  "Quiero leer": "Quero ler",
+  "Leyendo": "Lendo",
   "Mis libros": "Os meus libros",
   "Hasta": "Ata",
   "Todo": "Todo",
@@ -407,35 +418,55 @@ function bookSheet(id) {
       <div class="f"><label>${tr('Colección')} <small>(${tr('opcional')})</small></label><input id="bColl" list="bColls" autocomplete="off" value="${esc(b?.collection || '')}">${opts('bColls', 'collection')}</div>
       <div class="two"><div class="f"><label>${tr('Estilo')}</label><input id="bGenre" list="bGenres" autocomplete="off" value="${esc(b?.genre || '')}">${opts('bGenres', 'genre')}</div>
         <div class="f"><label>${tr('Idioma')}</label><input id="bLang" list="bLangs" autocomplete="off" value="${esc(b?.lang || '')}">${opts('bLangs', 'lang')}</div></div>
+      ${b ? '' : `<div class="two"><div class="f"><label>${tr('Estado')}</label><select id="bState"><option value="">${tr('Pendiente')}</option><option value="want">${tr('Quiero leer')}</option><option value="reading">${tr('Leyendo')}</option></select></div>
+        <div class="f"><label>${tr('Lector/a')}</label><input id="bWho" list="bPeople" autocomplete="off" value="${db.readers.length === 1 ? esc(db.readers[0].name) : ''}">${peopleList('bPeople')}</div></div>`}
       <div class="f"><label>${tr('ISBN / Notas')}</label><input id="bNote" autocomplete="off" value="${esc(b?.note || '')}"></div>
-      ${b ? `<div class="sec" style="margin-top:6px">${tr('Lecturas')}</div>
-        ${rs.map(r => `<div class="rd"><span>${fmt(r.date)} · ${esc(r.who) || tr('Sin lector/a')}</span><button type="button" onclick="delRead('${r.id}','${b.id}')" aria-label="${tr('Borrar esta lectura')}">✕</button></div>`).join('')}
-        <div class="btns"><button type="button" class="btn sm" onclick="readSheet('${b.id}')">＋ ${tr('Añadir lectura')}</button></div>` : ''}
+      ${b ? `<div class="sec" style="margin-top:6px">${tr('Lectores/as')}</div>
+        ${statesOf(b.id).map(x => `<div class="rd"><span>${esc(x.who) || tr('Sin lector/a')} · <span class="badge ${BSTATE[x.state][1]}">${tr(BSTATE[x.state][0])}</span></span><button type="button" onclick="delState('${x.id}','${b.id}')" aria-label="${tr('Borrar')}">✕</button></div>`).join('')}
+        ${rs.map(r => `<div class="rd"><span>${esc(r.who) || tr('Sin lector/a')} · <span class="badge b-avail">${tr('Leído')}</span> ${fmt(r.date)}</span><button type="button" onclick="delRead('${r.id}','${b.id}')" aria-label="${tr('Borrar esta lectura')}">✕</button></div>`).join('')}
+        <div class="btns"><button type="button" class="btn sm" onclick="readSheet('${b.id}')">＋ ${tr('Añadir lectura o estado')}</button></div>` : ''}
       <div class="btns"><button type="button" class="btn" onclick="closeSheet()">${tr('Cancelar')}</button><button class="btn primary">${tr('Guardar')}</button></div>
       ${b ? `<div class="btns"><button type="button" class="btn danger sm" onclick="delBook('${b.id}')">${tr('Borrar este libro…')}</button></div>` : ''}
     </form>`);
   $('bf').onsubmit = e => {
     e.preventDefault();
     const d = { title: $('bTitle').value.trim(), author: $('bAuthor').value.trim(), collection: $('bColl').value.trim(), genre: $('bGenre').value.trim(), lang: $('bLang').value.trim(), note: $('bNote').value.trim() };
-    if (b) Object.assign(b, d); else db.books.push({ id: uid(), ...d });
+    if (b) Object.assign(b, d);
+    else { const id = uid(); db.books.push({ id, ...d }); if ($('bState').value) setState(id, $('bWho').value.trim(), $('bState').value); }
     save(); closeSheet(); render();
   };
   setTimeout(() => $('bTitle')?.focus(), 50);
 }
-function readSheet(bookId) {   // una lectura = persona (opcional) + fecha en que terminó el libro
-  const b = bookById(bookId), people = db.readers.map(r => r.name).sort((a, c) => a.localeCompare(c, 'es'));
-  openSheet(`<h2>${tr('Marcar como leído')}</h2>
+const peopleList = id => `<datalist id="${id}">${db.readers.map(r => r.name).sort((a, c) => a.localeCompare(c, 'es')).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+/* Estado de un libro para un lector/a: 'want' / 'reading' en db.states (uno por libro y lector); 'read' = una lectura con fecha. */
+function setState(bookId, who, state) {
+  ensureReader(who);
+  db.states = db.states.filter(x => !(x.bookId === bookId && norm(x.who) === norm(who)));
+  if (state) db.states.push({ id: uid(), bookId, who, state });
+}
+function readSheet(bookId) {
+  const b = bookById(bookId);
+  openSheet(`<h2>${tr('Lectura o estado')}</h2>
     <p class="sub" style="margin-top:-8px">${esc(b.title)}</p>
     <form id="rf">
-      <div class="f"><label>${tr('Lector/a')} <small>(${tr('opcional')})</small></label><input id="rWho" list="rpeople" autocomplete="off" value="${people.length === 1 ? esc(people[0]) : ''}"><datalist id="rpeople">${people.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
-      <div class="f"><label>${tr('Fecha en que lo terminé de leer')}</label><input id="rDate" type="date" required value="${today()}"></div>
+      <div class="f"><label>${tr('Lector/a')} <small>(${tr('opcional')})</small></label><input id="rWho" list="rpeople" autocomplete="off" value="${db.readers.length === 1 ? esc(db.readers[0].name) : ''}">${peopleList('rpeople')}</div>
+      <div class="f"><label>${tr('Estado')}</label><select id="rState" onchange="$('rDateF').classList.toggle('hidden', this.value !== 'read')"><option value="read">${tr('Leído')}</option><option value="reading">${tr('Leyendo')}</option><option value="want">${tr('Quiero leer')}</option></select></div>
+      <div class="f" id="rDateF"><label>${tr('Fecha en que lo terminé de leer')}</label><input id="rDate" type="date" value="${today()}"></div>
       <div class="btns"><button type="button" class="btn" onclick="closeSheet()">${tr('Cancelar')}</button><button class="btn primary">${tr('Confirmar')}</button></div></form>`);
   $('rf').onsubmit = e => {
     e.preventDefault();
-    const who = $('rWho').value.trim(); ensureReader(who);   // alta automática del lector/a
-    db.reads.push({ id: uid(), bookId, who, date: $('rDate').value });
+    const who = $('rWho').value.trim(), st = $('rState').value;
+    if (st === 'read') {
+      if (!$('rDate').value) return $('rDate').focus();
+      setState(bookId, who, '');   // al terminarlo deja de ser «quiero leer» / «leyendo»
+      db.reads.push({ id: uid(), bookId, who, date: $('rDate').value });
+    } else setState(bookId, who, st);
     save(); closeSheet(); render();
   };
+}
+async function delState(id, bookId) {
+  if (!await dlgConfirm(tr('¿Quitar este estado?'), tr('Borrar'))) return;
+  db.states = db.states.filter(x => x.id !== id); save(); render(); bookSheet(bookId);
 }
 async function delRead(id, bookId) {
   if (!await dlgConfirm(tr('¿Borrar esta lectura?'), tr('Borrar'))) return;
@@ -443,41 +474,53 @@ async function delRead(id, bookId) {
 }
 async function delBook(id) {
   if (!await dlgConfirm(tr('¿Borrar este libro?'), tr('Borrar'))) return;
-  db.books = db.books.filter(b => b.id !== id); db.reads = db.reads.filter(r => r.bookId !== id);
+  db.books = db.books.filter(b => b.id !== id); db.reads = db.reads.filter(r => r.bookId !== id); db.states = db.states.filter(x => x.bookId !== id);
   save(); closeSheet(); render();
 }
+/* Estados por lector/a: 'read' (lecturas), 'reading' y 'want' (db.states). Un libro sin ninguno es 'pending'. */
+const BSTATE = { pending: ['Pendiente', 'b-loaned'], want: ['Quiero leer', 'b-want'], reading: ['Leyendo', 'b-reading'], read: ['Leído', 'b-avail'] };
+const parseState = v => { v = norm(v); return /^(quiero leer|quero ler|to-read|to read|want|wishlist|deseado)$/.test(v) ? 'want' : /^(leyendo|lendo|currently-reading|reading)$/.test(v) ? 'reading' : /^(leido|lido|read)$/.test(v) ? 'read' : ''; };
+/* Lista de { who, state } de un libro: un estado por lector/a (si lo está leyendo de nuevo, manda «Leyendo»). */
+function whoStates(bookId, rs = readsOf(bookId), ss = statesOf(bookId)) {
+  const m = new Map();
+  for (const r of rs) if (!m.has(norm(r.who))) m.set(norm(r.who), { who: r.who, state: 'read' });
+  for (const x of ss) if (x.state === 'reading' || !m.has(norm(x.who))) m.set(norm(x.who), { who: x.who, state: x.state });
+  return [...m.values()].sort((a, c) => a.who.localeCompare(c.who, 'es'));
+}
+const bookStates = ws => ws.length ? new Set(ws.map(x => x.state)) : new Set(['pending']);
 const dupKey = b => norm(b.title) + '|' + norm(b.author);
-const uniqNames = rs => [...new Set(rs.map(r => r.who).filter(Boolean))];
 function renderBooks() {
   $('pg-books').innerHTML = '';
   const dupCount = {}; for (const b of db.books) dupCount[dupKey(b)] = (dupCount[dupKey(b)] || 0) + 1;
   const dup = b => dupCount[dupKey(b)] > 1 ? ` <span class="dup" title="${tr('Hay más de un ejemplar con este título y autor')}">${tr('duplicado')}</span>` : '';
   const RS = {}; for (const b of db.books) RS[b.id] = readsOf(b.id);
-  const is = (b, f) => !f || (f === 'read' ? RS[b.id].length > 0 : RS[b.id].length === 0);
+  const WS = {}, ST = {}; for (const b of db.books) { WS[b.id] = whoStates(b.id, RS[b.id]); ST[b.id] = bookStates(WS[b.id]); }
+  const is = (b, f) => !f || ST[b.id].has(f);
   const count = f => db.books.filter(b => is(b, f)).length;
-  $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Pendientes')], ['read', tr('Leídos')]]
+  $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Pendientes')], ['want', tr('Quiero leer')], ['reading', tr('Leyendo')], ['read', tr('Leídos')]]
     .map(([k, n]) => `<button class="chip ${rFilter === k ? 'on' : ''}" onclick="rFilter='${k}';PAGE.books=0;renderBooks()">${n} (${count(k)})</button>`).join('');
   const q = norm($('bSearch').value);
-  const list = db.books.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + uniqNames(RS[b.id]).join(' ')).includes(q));
+  const list = db.books.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + WS[b.id].map(x => x.who).join(' ')).includes(q));
   const empty = `<div class="empty">${db.books.length ? tr('Ningún libro coincide.') : tr('Aún no hay libros.<br>Pulsa <b>+</b> para añadir el primero.')}</div>`;
   if (!list.length) { $('bookList').innerHTML = empty; return; }
-  const badge = b => RS[b.id].length ? `<span class="badge b-avail">${tr('Leído')}</span>` : `<span class="badge b-loaned">${tr('Pendiente')}</span>`;
-  const act = (b, sm) => `<button class="btn ${RS[b.id].length ? '' : 'primary'} ${sm}" onclick="readSheet('${b.id}')">${tr('Marcar leído')}</button>`;
+  const bdg = st => `<span class="badge ${BSTATE[st][1]}">${tr(BSTATE[st][0])}</span>`;
+  const states = b => WS[b.id].length ? WS[b.id].map(x => `<span class="ws">${x.who ? esc(x.who) + ' ' : ''}${bdg(x.state)}</span>`).join('') : bdg('pending');
+  const act = (b, sm) => `<button class="btn ${ST[b.id].has('read') ? '' : 'primary'} ${sm}" onclick="readSheet('${b.id}')">${tr('Estado…')}</button>`;
   if (isDesk()) {
-    const val = { title: b => b.title, author: b => b.author, collection: b => b.collection, genre: b => b.genre, lang: b => b.lang, note: b => b.note, read: b => RS[b.id][0]?.date || '', who: b => uniqNames(RS[b.id]).join(', ') };
+    const val = { title: b => b.title, author: b => b.author, collection: b => b.collection, genre: b => b.genre, lang: b => b.lang, note: b => b.note, read: b => RS[b.id][0]?.date || '', who: b => WS[b.id].map(x => x.who + x.state).join(',') };
     const g = val[SORT.books.k];
     const rows = paginate([...list].sort((a, b) => SORT.books.d * cmp(g(a), g(b)) || a.title.localeCompare(b.title)), 'books');
     $('bookList').innerHTML = `<div class="tw"><table class="tbl"><thead><tr>
-      ${th('books','title',tr('Título'))}${th('books','author',tr('Autor'))}${th('books','collection',tr('Colección'))}${th('books','genre',tr('Estilo'))}${th('books','lang',tr('Idioma'))}${th('books','note',tr('ISBN / Notas'))}${th('books','read',tr('Leído el'))}${th('books','who',tr('Lectores/as'))}<th></th></tr></thead><tbody>
+      ${th('books','title',tr('Título'))}${th('books','author',tr('Autor'))}${th('books','collection',tr('Colección'))}${th('books','genre',tr('Estilo'))}${th('books','lang',tr('Idioma'))}${th('books','note',tr('ISBN / Notas'))}${th('books','read',tr('Leído el'))}${th('books','who',tr('Estado'))}<th></th></tr></thead><tbody>
       ${rows.map(b => { const rs = RS[b.id]; return `<tr class="click" onclick="bookSheet('${b.id}')" title="${tr('Editar')}"><td><b>${esc(b.title)}</b>${dup(b)}</td><td>${esc(b.author)}</td><td>${esc(b.collection)}</td><td>${esc(b.genre)}</td><td>${esc(b.lang)}</td><td>${esc(b.note)}</td>
-        <td>${rs.length ? fmt(rs[0].date) + (rs.length > 1 ? ` <span class="sub" style="display:inline">(${rs.length})</span>` : '') : badge(b)}</td><td>${esc(uniqNames(rs).join(', '))}</td><td class="r" onclick="event.stopPropagation()">${act(b, 'sm')}</td></tr>`; }).join('')}
+        <td>${rs.length ? fmt(rs[0].date) + (rs.length > 1 ? ` <span class="sub" style="display:inline">(${rs.length})</span>` : '') : ''}</td><td>${states(b)}</td><td class="r" onclick="event.stopPropagation()">${act(b, 'sm')}</td></tr>`; }).join('')}
       </tbody></table></div>`;
     return;
   }
   $('bookList').innerHTML = paginate([...list].sort((a, b) => a.title.localeCompare(b.title)), 'books').map(b => { const rs = RS[b.id]; return `<div class="item">
       <div class="row"><div class="grow click" onclick="bookSheet('${b.id}')"><div class="t">${esc(b.title)}${dup(b)}</div>
         <div class="sub">${esc([b.author, b.collection, b.genre, b.lang, b.note].filter(Boolean).join(' · ')) || '&nbsp;'}</div>
-        ${rs.slice(0, 3).map(r => `<div class="sub">${tr('Leído el')} ${fmt(r.date)}${r.who ? ' · ' + esc(r.who) : ''}</div>`).join('')}${rs.length > 3 ? `<div class="sub">${tr('y {n} más…', { n: rs.length - 3 })}</div>` : ''}</div>${badge(b)}</div>
+        ${rs.slice(0, 3).map(r => `<div class="sub">${tr('Leído el')} ${fmt(r.date)}${r.who ? ' · ' + esc(r.who) : ''}</div>`).join('')}${rs.length > 3 ? `<div class="sub">${tr('y {n} más…', { n: rs.length - 3 })}</div>` : ''}<div class="wsl">${states(b)}</div></div></div>
       <div class="acts">${act(b, '')}</div>
     </div>`; }).join('');
 }
@@ -496,7 +539,7 @@ function readerSheet(id) {
     e.preventDefault();
     const name = $('rName').value.trim(), ex = readerByName(name);
     if (ex && ex !== r) return dlgAlert(tr('Ya existe un lector/a con ese nombre.'));
-    if (r) { for (const x of db.reads) if (norm(x.who) === norm(r.name)) x.who = name; r.name = name; }
+    if (r) { for (const x of [...db.reads, ...db.states]) if (norm(x.who) === norm(r.name)) x.who = name; r.name = name; }
     else db.readers.push({ id: uid(), name });
     save(); closeSheet(); render();
   };
@@ -593,7 +636,7 @@ function renderStats() {
   const lead = items => items.length && items[0].color !== OTHER_COLOR ? `${tr('El primero')}: <b>${esc(items[0].label)}</b> (${tr(items[0].n === 1 ? '{n} lectura' : '{n} lecturas', { n: items[0].n })})` : '';
   const readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), genres = topN(byGenre), langs = topN(byLang), years = topN(byYear);
   const readIds = new Set(reads.map(r => r.bookId)), nRead = db.books.filter(b => readIds.has(b.id)).length;
-  const allRead = new Set(db.reads.map(r => r.bookId)), nPend = db.books.filter(b => !allRead.has(b.id)).length;
+  const nPend = db.books.filter(b => !whoStates(b.id).length).length;
   $('stats').innerHTML = statFilters() + statToggle() + `<div class="kpis">
       <div class="kpi"><b>${reads.length}</b><span>${tr('Lecturas')}</span></div>
       <div class="kpi"><b>${nRead}</b><span>${tr('Libros leídos')}</span></div>
@@ -628,7 +671,7 @@ function fbLoadSdk() {
 function fbMerge(local, remote) {   // une lo remoto con lo local sin borrar nada
   remote = normDb(remote);
   const ids = k => new Set(local[k].map(x => x.id));
-  for (const k of ['books', 'reads']) { const have = ids(k); for (const x of remote[k]) if (!have.has(x.id)) local[k].push(x); }
+  for (const k of ['books', 'reads', 'states']) { const have = ids(k); for (const x of remote[k]) if (!have.has(x.id)) local[k].push(x); }
   for (const r of remote.readers) if (!local.readers.some(x => norm(x.name) === norm(r.name))) local.readers.push(r);
 }
 function fbRemote(snap) {
@@ -720,9 +763,10 @@ const ALIASES = {
   collection: ['collection','coleccion','serie','coleccion/serie'],
   genre: ['estilo','tipo','genero','genre','type','categoria'],
   lang: ['idioma','lingua','language','lang'],
+  state: ['estado','status','exclusive shelf','shelf'],
   course: ['course','curso','clase','grupo'],
   who: ['lector','lectora','lector/a','lectores','persona','persoa','reader','who','leido por','lido por','quien'],
-  read: ['fecha lectura','fecha de lectura','fecha fin lectura','leido','read','read date','finished','data lectura','data de lectura','lido','fecha fin','fin lectura','fecha','data','date'],
+  read: ['fecha lectura','fecha de lectura','fecha fin lectura','leido','read','read date','finished','data lectura','data de lectura','lido','fecha fin','fin lectura','fecha','data','date','date read'],
   title: ['title','titulo','libro','book','nombre','name'],
   author: ['author','autor'],
   note: ['notes','note','notas','nota','isbn','isbn / notes','isbn / notas','observaciones'],
@@ -754,22 +798,24 @@ function parseCSV(text) {
 }
 function toISO(v) {   // acepta AAAA-MM-DD o DD/MM/AAAA (día primero)
   v = String(v || '').trim(); if (!v) return '';
-  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  let m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);   // también AAAA/MM/DD (Goodreads)
   if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
   if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
   return '';
 }
 const csvCell = v => /[",;\n\r]/.test(v ?? '') ? '"' + String(v).replace(/"/g, '""') + '"' : String(v ?? '');
-function csvText() {   // una fila por lectura; libros sin lecturas, una fila con lector y fecha vacíos
-  const rows = [['Título','Autor','Colección','Estilo','Idioma','Notas','Lector','Fecha lectura','ID']];
+function csvText() {   // una fila por lectura y otra por estado (quiero leer / leyendo); libro sin nada, una fila sin lector
+  const LBL = { want: 'Quiero leer', reading: 'Leyendo' };   // el CSV va siempre en español
+  const rows = [['Título','Autor','Colección','Estilo','Idioma','Estado','Notas','Lector','Fecha lectura','ID']];
   for (const b of db.books) {
-    const rs = readsOf(b.id).reverse();
-    if (!rs.length) rows.push([b.title, b.author, b.collection || '', b.genre || '', b.lang || '', b.note, '', '', b.id]);
-    for (const r of rs) rows.push([b.title, b.author, b.collection || '', b.genre || '', b.lang || '', b.note, r.who, r.date, b.id]);
+    const rs = readsOf(b.id).reverse(), ss = statesOf(b.id), base = [b.title, b.author, b.collection || '', b.genre || '', b.lang || ''];
+    if (!rs.length && !ss.length) rows.push([...base, '', b.note, '', '', b.id]);
+    for (const r of rs) rows.push([...base, 'Leído', b.note, r.who, r.date, b.id]);
+    for (const x of ss) rows.push([...base, LBL[x.state], b.note, x.who, '', b.id]);
   }
-  const used = new Set(db.reads.map(r => norm(r.who)));   // lectores sin lecturas: fila propia, sin título
-  for (const r of db.readers) if (!used.has(norm(r.name))) rows.push(['', '', '', '', '', '', r.name, '', '']);
+  const used = new Set([...db.reads, ...db.states].map(r => norm(r.who)));   // lectores sin nada: fila propia, sin título
+  for (const r of db.readers) if (!used.has(norm(r.name))) rows.push(['', '', '', '', '', '', '', r.name, '', '']);
   return 'sep=,\r\n' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 }
 function exportCSV() {
@@ -789,17 +835,18 @@ function importText(text) {
   for (const row of rows.slice(1)) {
     const title = cell(row, 'title'), who = cell(row, 'who'), date = toISO(cell(row, 'read'));
     if (!title) { if (who) ensureReader(who); continue; }   // fila solo de lector/a
-    const bid = cell(row, 'id'), hasRead = !!date;
+    const bid = cell(row, 'id'), st = parseState(cell(row, 'state')), hasRead = !!date, ref = hasRead || st === 'want' || st === 'reading';
     let b = bid ? db.books.find(x => x.id === bid) : null;
     if (!b && !bid) {   // sin ID (Excel a mano): puede haber ejemplares repetidos
       const same = db.books.filter(x => norm(x.title) === norm(title) && norm(x.author) === norm(cell(row, 'author')));
-      b = hasRead ? same[0] : same.find(x => !claimed.has(x.id));
-      if (b && !hasRead) claimed.add(b.id);
+      b = ref ? same[0] : same.find(x => !claimed.has(x.id));
+      if (b && !ref) claimed.add(b.id);
     }
     if (b) for (const k of ['collection', 'genre', 'lang']) if (!b[k] && cell(row, k)) b[k] = cell(row, k);   // completa campos vacíos
-    if (!b) { b = { id: bid || uid(), title, author: cell(row, 'author'), collection: cell(row, 'collection'), genre: cell(row, 'genre'), lang: cell(row, 'lang'), note: cell(row, 'note') }; db.books.push(b); nb++; if (!bid && !hasRead) claimed.add(b.id); }
+    if (!b) { b = { id: bid || uid(), title, author: cell(row, 'author'), collection: cell(row, 'collection'), genre: cell(row, 'genre'), lang: cell(row, 'lang'), note: cell(row, 'note') }; db.books.push(b); nb++; if (!bid && !ref) claimed.add(b.id); }
     ensureReader(who);
-    if (hasRead && !db.reads.some(r => r.bookId === b.id && norm(r.who) === norm(who) && r.date === date)) { db.reads.push({ id: uid(), bookId: b.id, who, date }); nr++; }
+    if (hasRead && !db.reads.some(r => r.bookId === b.id && norm(r.who) === norm(who) && r.date === date)) { db.reads.push({ id: uid(), bookId: b.id, who, date }); nr++; db.states = db.states.filter(x => !(x.bookId === b.id && norm(x.who) === norm(who) && x.state === 'want')); }
+    else if (!hasRead && (st === 'want' || st === 'reading') && !db.states.some(x => x.bookId === b.id && norm(x.who) === norm(who) && x.state === st)) setState(b.id, who, st);
   }
   return { nb, nr };
 }
