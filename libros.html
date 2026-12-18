@@ -273,13 +273,11 @@ const GL = {
   "Estilos más leídos": "Estilos máis lidos",
   "Desde": "Desde",
   "Mis libros": "Os meus libros",
-  "Meses con más lecturas": "Meses con máis lecturas",
   "Hasta": "Ata",
   "Todo": "Todo",
   "Este año": "Este ano",
   "Año pasado": "Ano pasado",
   "Últimos 12 meses": "Últimos 12 meses",
-  "Ninguna lectura con estos filtros.": "Ningunha lectura con estes filtros.",
   "Idiomas de las lecturas": "Idiomas das lecturas",
   "opcional": "opcional",
   "Lectores/as": "Lectores/as",
@@ -537,8 +535,6 @@ function topN(map, n = 5) {   // map: clave → {label, n}; devuelve los n prime
 }
 let STATVIEW = 'donut'; try { STATVIEW = localStorage.getItem('libros.statview') || 'donut'; } catch {}
 /* Filtros de estadísticas: lector/a y rango de fechas de lectura (no se guardan) */
-const MONTHS = { es: ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
-  gl: ['xaneiro','febreiro','marzo','abril','maio','xuño','xullo','agosto','setembro','outubro','novembro','decembro'] };
 const STATF = { who: '', from: '', to: '' };
 function setStatF(k, v) { STATF[k] = v; renderStats(); }
 function statRange(k) {
@@ -583,8 +579,8 @@ function statCard(title, items, lead) {
 function renderStats() {
   if (tab !== 'stats') return;
   const reads = db.reads.filter(r => (!STATF.who || norm(r.who) === norm(STATF.who)) && (!STATF.from || r.date >= STATF.from) && (!STATF.to || r.date <= STATF.to));
-  const filtered = !!(STATF.who || STATF.from || STATF.to), add = (m, k, label) => { if (!k) return; (m[k] = m[k] || { label, n: 0 }).n++; };
-  const byReader = {}, byAuthor = {}, byColl = {}, byYear = {}, byMonth = {}, byGenre = {}, byLang = {};
+  const add = (m, k, label) => { if (!k) return; (m[k] = m[k] || { label, n: 0 }).n++; };
+  const byReader = {}, byAuthor = {}, byColl = {}, byYear = {}, byGenre = {}, byLang = {};
   for (const r of reads) {
     const b = bookById(r.bookId); if (!b) continue;
     add(byReader, norm(r.who), readerByName(r.who)?.name || r.who);
@@ -593,25 +589,24 @@ function renderStats() {
     if (b.genre) add(byGenre, norm(b.genre), b.genre);
     if (b.lang) add(byLang, norm(b.lang), b.lang);
     add(byYear, r.date.slice(0, 4), r.date.slice(0, 4));
-    add(byMonth, r.date.slice(5, 7), MONTHS[LANG === 'gl' ? 'gl' : 'es'][+r.date.slice(5, 7) - 1]);
   }
   const lead = items => items.length && items[0].color !== OTHER_COLOR ? `${tr('El primero')}: <b>${esc(items[0].label)}</b> (${tr(items[0].n === 1 ? '{n} lectura' : '{n} lecturas', { n: items[0].n })})` : '';
-  const readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), genres = topN(byGenre), langs = topN(byLang), years = topN(byYear), months = topN(byMonth), oneYear = Object.keys(byYear).length === 1;
+  const readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), genres = topN(byGenre), langs = topN(byLang), years = topN(byYear);
   const readIds = new Set(reads.map(r => r.bookId)), nRead = db.books.filter(b => readIds.has(b.id)).length;
   const allRead = new Set(db.reads.map(r => r.bookId)), nPend = db.books.filter(b => !allRead.has(b.id)).length;
   $('stats').innerHTML = statFilters() + statToggle() + `<div class="kpis">
       <div class="kpi"><b>${reads.length}</b><span>${tr('Lecturas')}</span></div>
       <div class="kpi"><b>${nRead}</b><span>${tr('Libros leídos')}</span></div>
-      ${STATF.who ? '' : `<div class="kpi"><b>${new Set(reads.map(r => norm(r.who)).filter(Boolean)).size}</b><span>${tr('Lectores/as')}</span></div>`}
-      ${filtered ? '' : `<div class="kpi"><b>${nPend}</b><span>${tr('Pendientes')}</span></div>`}</div>
-    ${filtered && !reads.length ? `<div class="empty">${tr('Ninguna lectura con estos filtros.')}</div>` : `<div class="stats">
-      ${STATF.who ? '' : statCard(tr('Lectores/as con más lecturas'), readers, lead(readers))}
+      <div class="kpi"><b>${new Set(reads.map(r => norm(r.who)).filter(Boolean)).size}</b><span>${tr('Lectores/as')}</span></div>
+      <div class="kpi"><b>${nPend}</b><span>${tr('Pendientes')}</span></div></div>
+    <div class="stats">
+      ${statCard(tr('Lectores/as con más lecturas'), readers, lead(readers))}
       ${statCard(tr('Autores más leídos'), authors, lead(authors))}
       ${statCard(tr('Colecciones más leídas'), colls, lead(colls))}
       ${statCard(tr('Estilos más leídos'), genres, lead(genres))}
       ${statCard(tr('Idiomas de las lecturas'), langs, lead(langs))}
-      ${oneYear ? statCard(tr('Meses con más lecturas'), months, lead(months)) : statCard(tr('Años con más lecturas'), years, lead(years))}
-    </div>`}`;
+      ${statCard(tr('Años con más lecturas'), years, lead(years))}
+    </div>`;
 }
 
 /* ---------- Sincronización con Firebase (opcional; sin login, el documento se protege con un código secreto largo) ----------

@@ -57,7 +57,7 @@ Variante personal de `library.html` (mismas reglas: un solo fichero, sin depende
 
 ### Estadísticas (ambas páginas) y Firebase (`libros.html`)
 - `libros.html` no tiene las tarjetas «Estado de los libros» ni «Libros más leídos» (quitadas a petición).
-- Filtros de estadísticas en `libros.html` (`STATF`, `statFilters`, `setStatF`, `statRange`): lector/a (`<select>`, son pocos), desde/hasta y atajos Todo / Este año / Año pasado / Últimos 12 meses. No se guardan. Con un solo año en el resultado, «Años» pasa a «Meses con más lecturas» (`MONTHS` propio, el navegador puede no tener `gl`).
+- Filtros de estadísticas en `libros.html` (`STATF`, `statFilters`, `setStatF`, `statRange`): lector/a (`<select>`, son pocos), desde/hasta y atajos Todo / Este año / Año pasado / Últimos 12 meses. No se guardan. Siempre las mismas cajas (4 KPIs + 6 tarjetas) con o sin filtro; sin datos, la tarjeta dice «Sin datos todavía.». «Pendientes» es global (no depende del filtro).
 - Sección 📊 con selector de vista **Rosca / Barras / Tabla** (`STATVIEW`, `setStatView`, `statCard`; se recuerda en `localStorage` `<página>.statview`). Los datos de cada tarjeta son los mismos (top 5 + «Otros»).
 - `libros.html` puede sincronizar con **Firestore sin login** (⚙ Datos → Sincronización): un documento `libros/<código secreto>` = `{ data: JSON de db, rev }`; reglas recomendadas `allow get, create, update: if true` (sin `list`), así la seguridad es el código largo, que solo está en los dispositivos del usuario (la página no se publica). SDK `firebase-*-compat` cargado por CDN solo si hay configuración; sin red la app sigue en `localStorage`. Cambios en dos sitios se **unen** (`fbMerge`, un borrado puede reaparecer). Probado solo contra un mock de Firestore, no contra un proyecto real.
 
