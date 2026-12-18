@@ -148,7 +148,7 @@
 </head>
 <body>
 <header><div class="wrap">
-  <div class="top"><span class="emoji" aria-hidden="true">📚</span><h1>Mis libros</h1><button class="icon" id="themeBtn" onclick="toggleTheme()"></button><button class="icon" id="statsBtn" onclick="toggleStats()"></button><button class="icon" id="viewBtn" onclick="toggleView()">🖥 PC</button><button class="icon" id="dataBtn" onclick="dataSheet()">⚙<span class="lbl"> Datos</span></button></div>
+  <div class="top"><span class="emoji" aria-hidden="true">📚</span><h1 id="appTitle">Mis libros</h1><button class="icon" id="themeBtn" onclick="toggleTheme()"></button><button class="icon" id="statsBtn" onclick="toggleStats()"></button><button class="icon" id="viewBtn" onclick="toggleView()">🖥 PC</button><button class="icon" id="dataBtn" onclick="dataSheet()">⚙<span class="lbl"> Datos</span></button></div>
 </div></header>
 
 <main class="wrap">
@@ -272,6 +272,7 @@ const GL = {
   "Idioma": "Idioma",
   "Estilos más leídos": "Estilos máis lidos",
   "Desde": "Desde",
+  "Mis libros": "Os meus libros",
   "Meses con más lecturas": "Meses con máis lecturas",
   "Hasta": "Ata",
   "Todo": "Todo",
@@ -901,6 +902,7 @@ function renderBanner() {
 }
 function applyLang(l) {
   LANG = l; document.documentElement.lang = l;
+  $('appTitle').textContent = document.title = tr('Mis libros');
   $('bSearch').placeholder = tr('Buscar por título o autor…');
   $('fab').setAttribute('aria-label', fabLabel());
   $('statsBtn').innerHTML = lbl(tr('📊 Estadísticas'));
