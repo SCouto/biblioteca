@@ -51,6 +51,7 @@
   .b-loaned { color:var(--loan); background:var(--loan-bg); }
   .b-late { color:var(--late); background:var(--late-bg); }
   .ws { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; white-space:nowrap; } .wsl { margin-top:6px; } .ws .badge { font-size:12px; padding:2px 8px; }
+  .bfil { margin:8px 0 10px; } .bfil .f { margin:0; }
   .b-none { color:var(--muted); background:var(--chip); }
   .b-want { color:var(--want); background:var(--want-bg); } .b-reading { color:var(--rd); background:var(--rd-bg); }
   .b-returned, .b-avail { color:var(--ok); background:var(--ok-bg); }
@@ -159,6 +160,8 @@
   <div class="tabs" style="margin-bottom:10px"><button id="t-books" class="on" onclick="show('books')">Libros</button><button id="t-readers" onclick="show('readers')">Lectores/as</button></div>
   <section id="books">
   <input class="search" id="bSearch" type="search" placeholder="Buscar por título o autor…" oninput="PAGE.books=0;renderBooks()">
+  <div class="two bfil"><div class="f"><input id="fAuthor" type="search" list="fAuthors" autocomplete="off" oninput="PAGE.books=0;renderBooks()"><datalist id="fAuthors"></datalist></div>
+    <div class="f"><select id="fWho" onchange="PAGE.books=0;renderBooks()"></select></div></div>
   <div class="chips" id="chips"></div>
   <div id="bookList"></div><div id="pg-books"></div>
   </section>
@@ -278,6 +281,9 @@ const GL = {
   "Estilos más leídos": "Estilos máis lidos",
   "Desde": "Desde",
   "Estado": "Estado",
+  "Todos los lectores/as": "Todos os lectores/as",
+  "Autor…": "Autor…",
+  "Filtrar por este autor": "Filtrar por este autor",
   "Estado…": "Estado…",
   "Lectura o estado": "Lectura ou estado",
   "Añadir lectura o estado": "Engadir lectura ou estado",
@@ -483,7 +489,7 @@ const parseState = v => { v = norm(v); return /^(quiero leer|quero ler|to-read|t
 /* Lista de { who, state } de un libro: un estado por lector/a (si lo está leyendo de nuevo, manda «Leyendo»). */
 function whoStates(bookId, rs = readsOf(bookId), ss = statesOf(bookId)) {
   const m = new Map();
-  for (const r of rs) if (!m.has(norm(r.who))) m.set(norm(r.who), { who: r.who, state: 'read' });
+  for (const r of rs) if (!m.has(norm(r.who))) m.set(norm(r.who), { who: r.who, state: 'read', date: r.date });
   for (const x of ss) if (x.state === 'reading' || !m.has(norm(x.who))) m.set(norm(x.who), { who: x.who, state: x.state });
   return [...m.values()].sort((a, c) => a.who.localeCompare(c.who, 'es'));
 }
@@ -495,16 +501,24 @@ function renderBooks() {
   const dup = b => dupCount[dupKey(b)] > 1 ? ` <span class="dup" title="${tr('Hay más de un ejemplar con este título y autor')}">${tr('duplicado')}</span>` : '';
   const RS = {}; for (const b of db.books) RS[b.id] = readsOf(b.id);
   const WS = {}, ST = {}; for (const b of db.books) { WS[b.id] = whoStates(b.id, RS[b.id]); ST[b.id] = bookStates(WS[b.id]); }
-  const is = (b, f) => !f || ST[b.id].has(f);
-  const count = f => db.books.filter(b => is(b, f)).length;
+  // filtros: autor (texto, parte del nombre) y lector/a (los estados cuentan solo para esa persona)
+  const authors = [...new Map(db.books.flatMap(b => (b.author || '').split(',')).map(a => a.trim()).filter(Boolean).map(a => [norm(a), a])).values()].sort((a, c) => a.localeCompare(c, 'es'));
+  $('fAuthors').innerHTML = authors.map(a => `<option value="${esc(a)}">`).join('');
+  const people = db.readers.map(r => r.name).sort((a, c) => a.localeCompare(c, 'es')), fw = $('fWho').value;
+  $('fWho').innerHTML = `<option value="">${tr('Todos los lectores/as')}</option>` + people.map(n => `<option value="${esc(n)}" ${n === fw ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const fa = norm($('fAuthor').value), who = norm($('fWho').value);
+  if (who) for (const b of db.books) { WS[b.id] = WS[b.id].filter(x => norm(x.who) === who); ST[b.id] = bookStates(WS[b.id]); }
+  const base = db.books.filter(b => !fa || norm(b.author || '').includes(fa));
+  const is = (b, f) => f ? ST[b.id].has(f) : !who || WS[b.id].length > 0;   // con lector/a: «Todos» = los suyos; «Sin estado» = los que no tocó
+  const count = f => base.filter(b => is(b, f)).length;
   $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Sin estado')], ['want', tr('Quiero leer')], ['reading', tr('Leyendo')], ['read', tr('Leídos')]]
     .map(([k, n]) => `<button class="chip ${rFilter === k ? 'on' : ''}" onclick="rFilter='${k}';PAGE.books=0;renderBooks()">${n} (${count(k)})</button>`).join('');
   const q = norm($('bSearch').value);
-  const list = db.books.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + WS[b.id].map(x => x.who).join(' ')).includes(q));
+  const list = base.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + WS[b.id].map(x => x.who).join(' ')).includes(q));
   const empty = `<div class="empty">${db.books.length ? tr('Ningún libro coincide.') : tr('Aún no hay libros.<br>Pulsa <b>+</b> para añadir el primero.')}</div>`;
   if (!list.length) { $('bookList').innerHTML = empty; return; }
   const bdg = st => `<span class="badge ${BSTATE[st][1]}">${tr(BSTATE[st][0])}</span>`;
-  const states = b => WS[b.id].length ? WS[b.id].map(x => `<span class="ws">${x.who ? esc(x.who) + ' ' : ''}${bdg(x.state)}</span>`).join('') : bdg('pending');
+  const states = (b, d) => WS[b.id].length ? WS[b.id].map(x => `<span class="ws">${x.who ? esc(x.who) + ' ' : ''}${bdg(x.state)}${d && x.date ? ` <small class="sub" style="display:inline">${fmt(x.date)}</small>` : ''}</span>`).join('') : bdg('pending');
   const act = (b, sm) => `<button class="btn ${ST[b.id].has('read') ? '' : 'primary'} ${sm}" onclick="readSheet('${b.id}')">${tr('Estado…')}</button>`;
   if (isDesk()) {
     const val = { title: b => b.title, author: b => b.author, collection: b => b.collection, genre: b => b.genre, lang: b => b.lang, note: b => b.note, read: b => RS[b.id][0]?.date || '', who: b => WS[b.id].map(x => x.who + x.state).join(',') };
@@ -512,7 +526,7 @@ function renderBooks() {
     const rows = paginate([...list].sort((a, b) => SORT.books.d * cmp(g(a), g(b)) || a.title.localeCompare(b.title)), 'books');
     $('bookList').innerHTML = `<div class="tw"><table class="tbl"><thead><tr>
       ${th('books','title',tr('Título'))}${th('books','author',tr('Autor'))}${th('books','collection',tr('Colección'))}${th('books','genre',tr('Estilo'))}${th('books','lang',tr('Idioma'))}${th('books','note',tr('ISBN / Notas'))}${th('books','read',tr('Leído el'))}${th('books','who',tr('Estado'))}<th></th></tr></thead><tbody>
-      ${rows.map(b => { const rs = RS[b.id]; return `<tr class="click" onclick="bookSheet('${b.id}')" title="${tr('Editar')}"><td><b>${esc(b.title)}</b>${dup(b)}</td><td>${esc(b.author)}</td><td>${esc(b.collection)}</td><td>${esc(b.genre)}</td><td>${esc(b.lang)}</td><td>${esc(b.note)}</td>
+      ${rows.map(b => { const rs = RS[b.id]; return `<tr class="click" onclick="bookSheet('${b.id}')" title="${tr('Editar')}"><td><b>${esc(b.title)}</b>${dup(b)}</td><td onclick="event.stopPropagation();$('fAuthor').value=this.textContent;PAGE.books=0;renderBooks()" class="click" title="${tr('Filtrar por este autor')}">${esc(b.author)}</td><td>${esc(b.collection)}</td><td>${esc(b.genre)}</td><td>${esc(b.lang)}</td><td>${esc(b.note)}</td>
         <td>${rs.length ? fmt(rs[0].date) + (rs.length > 1 ? ` <span class="sub" style="display:inline">(${rs.length})</span>` : '') : ''}</td><td>${states(b)}</td><td class="r" onclick="event.stopPropagation()">${act(b, 'sm')}</td></tr>`; }).join('')}
       </tbody></table></div>`;
     return;
@@ -520,7 +534,7 @@ function renderBooks() {
   $('bookList').innerHTML = paginate([...list].sort((a, b) => a.title.localeCompare(b.title)), 'books').map(b => { const rs = RS[b.id]; return `<div class="item">
       <div class="row"><div class="grow click" onclick="bookSheet('${b.id}')"><div class="t">${esc(b.title)}${dup(b)}</div>
         <div class="sub">${esc([b.author, b.collection, b.genre, b.lang, b.note].filter(Boolean).join(' · ')) || '&nbsp;'}</div>
-        ${rs.slice(0, 3).map(r => `<div class="sub">${tr('Leído el')} ${fmt(r.date)}${r.who ? ' · ' + esc(r.who) : ''}</div>`).join('')}${rs.length > 3 ? `<div class="sub">${tr('y {n} más…', { n: rs.length - 3 })}</div>` : ''}<div class="wsl">${states(b)}</div></div></div>
+        <div class="wsl">${states(b, true)}</div></div></div>
       <div class="acts">${act(b, '')}</div>
     </div>`; }).join('');
 }
@@ -947,6 +961,7 @@ function applyLang(l) {
   LANG = l; document.documentElement.lang = l;
   $('appTitle').textContent = document.title = tr('Mis libros');
   $('bSearch').placeholder = tr('Buscar por título o autor…');
+  $('fAuthor').placeholder = tr('Autor…');
   $('fab').setAttribute('aria-label', fabLabel());
   $('statsBtn').innerHTML = lbl(tr('📊 Estadísticas'));
   $('rSearch').placeholder = tr('Buscar lector/a…');
