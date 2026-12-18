@@ -250,8 +250,6 @@ const GL = {
   "Copia de seguridad (CSV, se abre en Excel)": "Copia de seguridade (CSV, ábrese en Excel)",
   "Cerrar": "Pechar",
   "💾 El archivo de datos está desconectado: los cambios no se guardan en él.": "💾 O ficheiro de datos está desconectado: os cambios non se gardan nel.",
-  "Aún no has hecho ninguna copia.": "Aínda non fixeches ningunha copia.",
-  "Última copia hace {n} días.": "Última copia hai {n} días.",
   "🌙 Oscuro": "🌙 Escuro",
   "📱 Móvil": "📱 Móbil",
   "El CSV está vacío.": "O CSV está baleiro.",
@@ -752,8 +750,6 @@ function exportCSV() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + csvText()], { type: 'text/csv;charset=utf-8' }));
   a.download = `libros-${today()}.csv`; a.click();
-  try { localStorage.setItem('libros.lastBackup', String(Date.now())); } catch {}
-  renderBanner();
 }
 /* Fusiona un CSV con los datos actuales (libros por ID, o por título+autor sin ID; lecturas sin duplicar). Devuelve {nb, nr} o {err}. */
 function importText(text) {
@@ -806,7 +802,6 @@ async function writeFile() {
   try {
     const w = await fileHandle.createWritable();
     await w.write('\ufeff' + csvText()); await w.close();
-    try { localStorage.setItem('libros.lastBackup', String(Date.now())); } catch {}
     { const hm = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), nm = fileHandle.name; fstat(() => '💾 ' + nm + ' — ' + tr('guardado') + ' ' + hm); }
   } catch (e) { fstat(tr('Error al guardar en el archivo: ') + e.message, true); }
 }
@@ -872,11 +867,6 @@ function toggleTheme() {
 function renderBanner() {
   const el = $('banner'); let html = '', good = false;
   if (needReconnect) { html = `<span>${tr('💾 El archivo de datos está desconectado: los cambios no se guardan en él.')}</span><button class="btn primary" onclick="reconnect()">${tr('Reconectar')}</button>`; }
-  else if (!fileHandle && !fb && db.books.length) {
-    let t = 0; try { t = +localStorage.getItem('libros.lastBackup') || 0; } catch {}
-    const days = t ? Math.floor((Date.now() - t) / 864e5) : null;
-    if (days === null || days >= 7) html = `<span>⚠ ${days === null ? tr('Aún no has hecho ninguna copia.') : tr('Última copia hace {n} días.', { n: days })}</span><button class="btn" onclick="exportCSV()">${tr('Exportar todo')}</button>`;
-  }
   el.innerHTML = html; el.classList.toggle('hidden', !html); el.classList.toggle('good', good);
 }
 function applyLang(l) {
