@@ -838,11 +838,12 @@ function importText(text) {
     const bid = cell(row, 'id'), st = parseState(cell(row, 'state')), hasRead = !!date, ref = hasRead || st === 'want' || st === 'reading';
     let b = bid ? db.books.find(x => x.id === bid) : null;
     if (!b && !bid) {   // sin ID (Excel a mano): puede haber ejemplares repetidos
-      const same = db.books.filter(x => norm(x.title) === norm(title) && norm(x.author) === norm(cell(row, 'author')));
+      const a = norm(cell(row, 'author'));   // mismo título y mismo autor, o a uno de los dos le falta el autor
+      const same = db.books.filter(x => norm(x.title) === norm(title) && (norm(x.author) === a || !x.author || !a));
       b = ref ? same[0] : same.find(x => !claimed.has(x.id));
       if (b && !ref) claimed.add(b.id);
     }
-    if (b) for (const k of ['collection', 'genre', 'lang']) if (!b[k] && cell(row, k)) b[k] = cell(row, k);   // completa campos vacíos
+    if (b) for (const k of ['author', 'collection', 'genre', 'lang']) if (!b[k] && cell(row, k)) b[k] = cell(row, k);   // completa campos vacíos
     if (!b) { b = { id: bid || uid(), title, author: cell(row, 'author'), collection: cell(row, 'collection'), genre: cell(row, 'genre'), lang: cell(row, 'lang'), note: cell(row, 'note') }; db.books.push(b); nb++; if (!bid && !ref) claimed.add(b.id); }
     ensureReader(who);
     if (hasRead && !db.reads.some(r => r.bookId === b.id && norm(r.who) === norm(who) && r.date === date)) { db.reads.push({ id: uid(), bookId: b.id, who, date }); nr++; db.states = db.states.filter(x => !(x.bookId === b.id && norm(x.who) === norm(who) && x.state === 'want')); }
