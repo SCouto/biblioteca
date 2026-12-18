@@ -315,8 +315,6 @@ const GL = {
   "El primero": "O primeiro",
   "{n} lectura": "{n} lectura",
   "{n} lecturas": "{n} lecturas",
-  "Estado de los libros": "Estado dos libros",
-  "Libros más leídos": "Libros máis lidos",
   "Lectores/as con más lecturas": "Lectores/as con máis lecturas",
   "Autores más leídos": "Autores/as máis lidos/as",
   "Colecciones más leídas": "Coleccións máis lidas",
@@ -551,10 +549,9 @@ function statCard(title, items, lead) {
 function renderStats() {
   if (tab !== 'stats') return;
   const reads = db.reads, add = (m, k, label) => { if (!k) return; (m[k] = m[k] || { label, n: 0 }).n++; };
-  const byBook = {}, byReader = {}, byAuthor = {}, byColl = {}, byYear = {}, byGenre = {}, byLang = {};
+  const byReader = {}, byAuthor = {}, byColl = {}, byYear = {}, byGenre = {}, byLang = {};
   for (const r of reads) {
     const b = bookById(r.bookId); if (!b) continue;
-    add(byBook, dupKey(b), b.title);
     add(byReader, norm(r.who), readerByName(r.who)?.name || r.who);
     add(byAuthor, norm(b.author), b.author);
     if (b.collection) add(byColl, norm(b.collection), b.collection);
@@ -563,17 +560,14 @@ function renderStats() {
     add(byYear, r.date.slice(0, 4), r.date.slice(0, 4));
   }
   const lead = items => items.length && items[0].color !== OTHER_COLOR ? `${tr('El primero')}: <b>${esc(items[0].label)}</b> (${tr(items[0].n === 1 ? '{n} lectura' : '{n} lecturas', { n: items[0].n })})` : '';
-  const books = topN(byBook), readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), genres = topN(byGenre), langs = topN(byLang), years = topN(byYear);
+  const readers = topN(byReader), authors = topN(byAuthor), colls = topN(byColl), genres = topN(byGenre), langs = topN(byLang), years = topN(byYear);
   const readIds = new Set(reads.map(r => r.bookId)), nRead = db.books.filter(b => readIds.has(b.id)).length;
-  const state = [{ label: tr('Leídos'), n: nRead, color: 'var(--ok)' }, { label: tr('Pendientes'), n: db.books.length - nRead, color: 'var(--loan)' }].filter(x => x.n);
   $('stats').innerHTML = statToggle() + `<div class="kpis">
       <div class="kpi"><b>${db.books.length}</b><span>${tr('Libros')}</span></div>
       <div class="kpi"><b>${nRead}</b><span>${tr('Leídos')}</span></div>
       <div class="kpi"><b>${db.books.length - nRead}</b><span>${tr('Pendientes')}</span></div>
       <div class="kpi"><b>${reads.length}</b><span>${tr('Lecturas')}</span></div></div>
     <div class="stats">
-      ${statCard(tr('Estado de los libros'), state, '')}
-      ${statCard(tr('Libros más leídos'), books, lead(books))}
       ${statCard(tr('Lectores/as con más lecturas'), readers, lead(readers))}
       ${statCard(tr('Autores más leídos'), authors, lead(authors))}
       ${statCard(tr('Colecciones más leídas'), colls, lead(colls))}
@@ -898,16 +892,29 @@ applyTheme(THEMES.some(x => x[0] === savedTheme) ? savedTheme : 'auto');
 let savedLang = null; try { savedLang = localStorage.getItem('libros.lang'); } catch {}
 applyLang(savedLang || (/^gl/i.test(navigator.language || '') ? 'gl' : 'es'));
 /* Importa las fuentes cargadas por <script> (window.LIBROS_FUENTES) solo cuando su contenido cambia,
-   para que no reaparezcan libros o lecturas que se borraron a mano. importText une sin duplicar. */
+   para que no reaparezcan libros o lecturas que se borraron a mano. importText une sin duplicar.
+   El CSV manda sobre sus lecturas: una fila que desaparece del CSV borra esa lectura (se recuerdan sus claves). */
 function importSources() {
   const src = window.LIBROS_FUENTES || []; if (!src.length) return;
   let seen = {}; try { seen = JSON.parse(localStorage.getItem('libros.fuentes')) || {}; } catch {}
+  const rk = (title, who, date) => norm(title) + '|' + norm(who) + '|' + date;
+  const keyOf = r => rk(bookById(r.bookId)?.title || '', r.who, r.date);
   let changed = false;
   for (const f of src) {
-    let h = 5381; for (let i = 0; i < f.csv.length; i++) h = (h * 33 ^ f.csv.charCodeAt(i)) >>> 0;
-    if (seen[f.nombre] === h) continue;
-    const r = importText(f.csv.replace(/^\ufeff/, ''));
-    if (!r.err) { seen[f.nombre] = h; changed = true; }
+    const text = f.csv.replace(/^\ufeff/, '');
+    let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 ^ text.charCodeAt(i)) >>> 0;
+    const old = seen[f.nombre];
+    if (old && old.h === h) continue;
+    const res = importText(text); if (res.err) continue;
+    const rows = parseCSV(text), m = colMap(rows[0]), c = (row, k) => m[k] !== undefined ? (row[m[k]] || '').trim() : '';
+    const keys = new Set(rows.slice(1).filter(r => c(r, 'title') && toISO(c(r, 'read'))).map(r => rk(c(r, 'title'), c(r, 'who'), toISO(c(r, 'read')))));
+    const prev = old && old.k ? new Set(old.k) : null;
+    const gone = r => { const k = keyOf(r); if (keys.has(k)) return false;
+      return prev ? prev.has(k)   // estaba en la versión anterior del CSV y ya no
+        : db.reads.some(o => o !== r && o.bookId === r.bookId && norm(o.who) === norm(r.who) && keys.has(keyOf(o)));   // 1.ª vez: repetida
+    };
+    db.reads = db.reads.filter(r => !gone(r));
+    seen[f.nombre] = { h, k: [...keys] }; changed = true;
   }
   if (changed) { try { localStorage.setItem('libros.fuentes', JSON.stringify(seen)); } catch {} save(); }
 }
