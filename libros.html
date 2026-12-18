@@ -51,6 +51,7 @@
   .b-loaned { color:var(--loan); background:var(--loan-bg); }
   .b-late { color:var(--late); background:var(--late-bg); }
   .ws { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; white-space:nowrap; } .wsl { margin-top:6px; } .ws .badge { font-size:12px; padding:2px 8px; }
+  .b-none { color:var(--muted); background:var(--chip); }
   .b-want { color:var(--want); background:var(--want-bg); } .b-reading { color:var(--rd); background:var(--rd-bg); }
   .b-returned, .b-avail { color:var(--ok); background:var(--ok-bg); }
   .dates { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; font-size:15px; }
@@ -313,8 +314,7 @@ const GL = {
   "Quitar lectura": "Quitar lectura",
   "Leído": "Lido",
   "Leído el": "Lido o",
-  "Pendiente": "Pendente",
-  "Pendientes": "Pendentes",
+  "Sin estado": "Sen estado",
   "Leídos": "Lidos",
   "¿Borrar este libro?": "Queres borrar este libro?",
   "Importado: {nb} libros nuevos.": "Importado: {nb} libros novos.",
@@ -418,7 +418,7 @@ function bookSheet(id) {
       <div class="f"><label>${tr('Colección')} <small>(${tr('opcional')})</small></label><input id="bColl" list="bColls" autocomplete="off" value="${esc(b?.collection || '')}">${opts('bColls', 'collection')}</div>
       <div class="two"><div class="f"><label>${tr('Estilo')}</label><input id="bGenre" list="bGenres" autocomplete="off" value="${esc(b?.genre || '')}">${opts('bGenres', 'genre')}</div>
         <div class="f"><label>${tr('Idioma')}</label><input id="bLang" list="bLangs" autocomplete="off" value="${esc(b?.lang || '')}">${opts('bLangs', 'lang')}</div></div>
-      ${b ? '' : `<div class="two"><div class="f"><label>${tr('Estado')}</label><select id="bState"><option value="">${tr('Pendiente')}</option><option value="want">${tr('Quiero leer')}</option><option value="reading">${tr('Leyendo')}</option></select></div>
+      ${b ? '' : `<div class="two"><div class="f"><label>${tr('Estado')}</label><select id="bState"><option value="">${tr('Sin estado')}</option><option value="want">${tr('Quiero leer')}</option><option value="reading">${tr('Leyendo')}</option></select></div>
         <div class="f"><label>${tr('Lector/a')}</label><input id="bWho" list="bPeople" autocomplete="off" value="${db.readers.length === 1 ? esc(db.readers[0].name) : ''}">${peopleList('bPeople')}</div></div>`}
       <div class="f"><label>${tr('ISBN / Notas')}</label><input id="bNote" autocomplete="off" value="${esc(b?.note || '')}"></div>
       ${b ? `<div class="sec" style="margin-top:6px">${tr('Lectores/as')}</div>
@@ -478,7 +478,7 @@ async function delBook(id) {
   save(); closeSheet(); render();
 }
 /* Estados por lector/a: 'read' (lecturas), 'reading' y 'want' (db.states). Un libro sin ninguno es 'pending'. */
-const BSTATE = { pending: ['Pendiente', 'b-loaned'], want: ['Quiero leer', 'b-want'], reading: ['Leyendo', 'b-reading'], read: ['Leído', 'b-avail'] };
+const BSTATE = { pending: ['Sin estado', 'b-none'], want: ['Quiero leer', 'b-want'], reading: ['Leyendo', 'b-reading'], read: ['Leído', 'b-avail'] };
 const parseState = v => { v = norm(v); return /^(quiero leer|quero ler|to-read|to read|want|wishlist|deseado)$/.test(v) ? 'want' : /^(leyendo|lendo|currently-reading|reading)$/.test(v) ? 'reading' : /^(leido|lido|read)$/.test(v) ? 'read' : ''; };
 /* Lista de { who, state } de un libro: un estado por lector/a (si lo está leyendo de nuevo, manda «Leyendo»). */
 function whoStates(bookId, rs = readsOf(bookId), ss = statesOf(bookId)) {
@@ -497,7 +497,7 @@ function renderBooks() {
   const WS = {}, ST = {}; for (const b of db.books) { WS[b.id] = whoStates(b.id, RS[b.id]); ST[b.id] = bookStates(WS[b.id]); }
   const is = (b, f) => !f || ST[b.id].has(f);
   const count = f => db.books.filter(b => is(b, f)).length;
-  $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Pendientes')], ['want', tr('Quiero leer')], ['reading', tr('Leyendo')], ['read', tr('Leídos')]]
+  $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Sin estado')], ['want', tr('Quiero leer')], ['reading', tr('Leyendo')], ['read', tr('Leídos')]]
     .map(([k, n]) => `<button class="chip ${rFilter === k ? 'on' : ''}" onclick="rFilter='${k}';PAGE.books=0;renderBooks()">${n} (${count(k)})</button>`).join('');
   const q = norm($('bSearch').value);
   const list = db.books.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + WS[b.id].map(x => x.who).join(' ')).includes(q));
@@ -641,7 +641,7 @@ function renderStats() {
       <div class="kpi"><b>${reads.length}</b><span>${tr('Lecturas')}</span></div>
       <div class="kpi"><b>${nRead}</b><span>${tr('Libros leídos')}</span></div>
       <div class="kpi"><b>${new Set(reads.map(r => norm(r.who)).filter(Boolean)).size}</b><span>${tr('Lectores/as')}</span></div>
-      <div class="kpi"><b>${nPend}</b><span>${tr('Pendientes')}</span></div></div>
+      <div class="kpi"><b>${nPend}</b><span>${tr('Sin estado')}</span></div></div>
     <div class="stats">
       ${statCard(tr('Lectores/as con más lecturas'), readers, lead(readers))}
       ${statCard(tr('Autores más leídos'), authors, lead(authors))}
