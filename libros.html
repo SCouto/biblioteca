@@ -995,6 +995,11 @@ function importSources() {
         : db.reads.some(o => o !== r && o.bookId === r.bookId && norm(o.who) === norm(r.who) && keys.has(keyOf(o)));   // 1.ª vez: repetida
     };
     db.reads = db.reads.filter(r => !gone(r));
+    if (prev) {   // libros que salían en la versión anterior del CSV, ya no salen y se han quedado vacíos (p. ej. título corregido)
+      const tNow = new Set([...keys].map(k => k.split('|')[0])), tOld = new Set([...prev].map(k => k.split('|')[0]));
+      const used = new Set([...db.reads, ...db.states].map(x => x.bookId));
+      db.books = db.books.filter(b => used.has(b.id) || !tOld.has(norm(b.title)) || tNow.has(norm(b.title)));
+    }
     seen[f.nombre] = { h, k: [...keys] }; changed = true;
   }
   if (changed) { try { localStorage.setItem('libros.fuentes', JSON.stringify(seen)); } catch {} save(); }
