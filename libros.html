@@ -51,7 +51,15 @@
   .b-loaned { color:var(--loan); background:var(--loan-bg); }
   .b-late { color:var(--late); background:var(--late-bg); }
   .ws { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; white-space:nowrap; } .wsl { margin-top:6px; } .ws .badge { font-size:12px; padding:2px 8px; }
-  .bfil { margin:8px 0 10px; } .bfil .f { margin:0; }
+  .bdates { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 6px; font-size:14px; color:var(--muted); }
+  .bdates label { display:flex; align-items:center; gap:6px; } .bdates input { width:auto; height:40px; } .bdates .chips { padding:0; }
+  body.desk .bdates { justify-content:center; }
+  body:not(.desk) .bdates { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
+  body:not(.desk) .bdates label { min-width:0; } body:not(.desk) .bdates input { flex:1; min-width:0; width:100%; padding:0 8px; }
+  body:not(.desk) .bdates .chips { grid-column:1 / -1; flex-wrap:nowrap; overflow-x:auto; }
+  body:not(.desk) .bdates .chip { flex:none; }
+  .bfil { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin:6px 0 10px; } .bfil > * { min-width:0; } .bfil #bSearch { grid-column:1 / -1; }
+  body.desk .bfil { grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); max-width:900px; margin-left:auto; margin-right:auto; } body.desk .bfil #bSearch { grid-column:auto; }
   .b-none { color:var(--muted); background:var(--chip); }
   .b-want { color:var(--want); background:var(--want-bg); } .b-reading { color:var(--rd); background:var(--rd-bg); }
   .b-returned, .b-avail { color:var(--ok); background:var(--ok-bg); }
@@ -159,9 +167,10 @@
   <div id="banner" class="banner hidden"></div>
   <div class="tabs" style="margin-bottom:10px"><button id="t-books" class="on" onclick="show('books')">Libros</button><button id="t-readers" onclick="show('readers')">Lectores/as</button></div>
   <section id="books">
-  <input class="search" id="bSearch" type="search" placeholder="Buscar por título o autor…" oninput="PAGE.books=0;renderBooks()">
-  <div class="two bfil"><div class="f"><input id="fAuthor" type="search" list="fAuthors" autocomplete="off" oninput="PAGE.books=0;renderBooks()"><datalist id="fAuthors"></datalist></div>
-    <div class="f"><select id="fWho" onchange="PAGE.books=0;renderBooks()"></select></div></div>
+  <div class="bfil"><input id="bSearch" type="search" placeholder="Buscar por título, colección…" oninput="PAGE.books=0;renderBooks()">
+    <input id="fAuthor" type="search" list="fAuthors" autocomplete="off" oninput="PAGE.books=0;renderBooks()"><datalist id="fAuthors"></datalist>
+    <select id="fWho" onchange="PAGE.books=0;renderBooks()"></select></div>
+  <div id="bDates" class="bdates"></div>
   <div class="chips" id="chips"></div>
   <div id="bookList"></div><div id="pg-books"></div>
   </section>
@@ -225,7 +234,7 @@ function goPage(key, n) { PAGE[key] = n; render(); window.scrollTo(0, 0); }
 /* ---------- Idioma (español / galego): el texto en español es la clave ---------- */
 let LANG = 'es';
 const GL = {
-  "Buscar por título o autor…": "Buscar por título ou autor…",
+  "Buscar por título, colección…": "Buscar por título, colección…",
   "Buscar por libro, autor o persona…": "Buscar por libro, autor ou persoa…",
   "Añadir libro": "Engadir libro",
   "Nuevo préstamo": "Novo préstamo",
@@ -507,14 +516,19 @@ function renderBooks() {
   const people = db.readers.map(r => r.name).sort((a, c) => a.localeCompare(c, 'es')), fw = $('fWho').value;
   $('fWho').innerHTML = `<option value="">${tr('Todos los lectores/as')}</option>` + people.map(n => `<option value="${esc(n)}" ${n === fw ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const fa = norm($('fAuthor').value), who = norm($('fWho').value);
-  if (who) for (const b of db.books) { WS[b.id] = WS[b.id].filter(x => norm(x.who) === who); ST[b.id] = bookStates(WS[b.id]); }
+  const dated = !!(BF.from || BF.to);
+  $('bDates').innerHTML = `<label>${tr('Desde')} <input type="date" value="${BF.from}" onchange="setBookF('from', this.value)"></label>
+    <label>${tr('Hasta')} <input type="date" value="${BF.to}" onchange="setBookF('to', this.value)"></label><div class="chips">${rangeChips(BF, 'bookRange')}</div>`;
+  if (dated) for (const b of db.books) { WS[b.id] = whoStates(b.id, RS[b.id].filter(r => inRange(BF, r.date)), []); }   // solo lecturas en el periodo
+  if (who) for (const b of db.books) WS[b.id] = WS[b.id].filter(x => norm(x.who) === who);
+  if (dated || who) for (const b of db.books) ST[b.id] = bookStates(WS[b.id]);
   const base = db.books.filter(b => !fa || norm(b.author || '').includes(fa));
-  const is = (b, f) => f ? ST[b.id].has(f) : !who || WS[b.id].length > 0;   // con lector/a: «Todos» = los suyos; «Sin estado» = los que no tocó
+  const is = (b, f) => f ? ST[b.id].has(f) && (!dated || WS[b.id].length > 0) : !(who || dated) || WS[b.id].length > 0;   // con lector/a: «Todos» = los suyos; «Sin estado» = los que no tocó
   const count = f => base.filter(b => is(b, f)).length;
   $('chips').innerHTML = [['', tr('Todos')], ['pending', tr('Sin estado')], ['want', tr('Quiero leer')], ['reading', tr('Leyendo')], ['read', tr('Leídos')]]
     .map(([k, n]) => `<button class="chip ${rFilter === k ? 'on' : ''}" onclick="rFilter='${k}';PAGE.books=0;renderBooks()">${n} (${count(k)})</button>`).join('');
   const q = norm($('bSearch').value);
-  const list = base.filter(b => is(b, rFilter) && norm(b.title + ' ' + b.author + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note + ' ' + WS[b.id].map(x => x.who).join(' ')).includes(q));
+  const list = base.filter(b => is(b, rFilter) && norm(b.title + ' ' + (b.collection || '') + ' ' + (b.genre || '') + ' ' + (b.lang || '') + ' ' + b.note).includes(q));
   const empty = `<div class="empty">${db.books.length ? tr('Ningún libro coincide.') : tr('Aún no hay libros.<br>Pulsa <b>+</b> para añadir el primero.')}</div>`;
   if (!list.length) { $('bookList').innerHTML = empty; return; }
   const bdg = st => `<span class="badge ${BSTATE[st][1]}">${tr(BSTATE[st][0])}</span>`;
@@ -594,22 +608,27 @@ let STATVIEW = 'donut'; try { STATVIEW = localStorage.getItem('libros.statview')
 /* Filtros de estadísticas: lector/a y rango de fechas de lectura (no se guardan) */
 const STATF = { who: '', from: '', to: '' };
 function setStatF(k, v) { STATF[k] = v; renderStats(); }
-function statRange(k) {
+/* Rangos de fechas compartidos por estadísticas y lista de libros */
+function rangeOf(k) {
   const y = today().slice(0, 4);
-  Object.assign(STATF, k === 'year' ? { from: y + '-01-01', to: y + '-12-31' }
-    : k === 'last' ? { from: (y - 1) + '-01-01', to: (y - 1) + '-12-31' }
-    : k === '12m' ? { from: addDays(today(), -365), to: today() } : { from: '', to: '' });
-  renderStats();
+  return k === 'year' ? { from: y + '-01-01', to: y + '-12-31' } : k === 'last' ? { from: (y - 1) + '-01-01', to: (y - 1) + '-12-31' }
+    : k === '12m' ? { from: addDays(today(), -365), to: today() } : { from: '', to: '' };
 }
+const rangeChips = (F, fn) => { const cur = F.from + ',' + F.to;
+  return [['all', tr('Todo')], ['year', tr('Este año')], ['last', tr('Año pasado')], ['12m', tr('Últimos 12 meses')]]
+    .map(([k, n]) => { const r = rangeOf(k); return `<button class="chip ${cur === r.from + ',' + r.to ? 'on' : ''}" onclick="${fn}('${k}')">${n}</button>`; }).join(''); };
+const inRange = (F, d) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
+function statRange(k) { Object.assign(STATF, rangeOf(k)); renderStats(); }
+const BF = { from: '', to: '' };   // fechas de lectura en la lista de libros
+function bookRange(k) { Object.assign(BF, rangeOf(k)); PAGE.books = 0; renderBooks(); }
+function setBookF(k, v) { BF[k] = v; PAGE.books = 0; renderBooks(); }
 function statFilters() {
   const people = [...new Map(db.reads.filter(r => r.who).map(r => [norm(r.who), readerByName(r.who)?.name || r.who])).values()].sort((a, c) => a.localeCompare(c, 'es'));
-  const y = today().slice(0, 4), cur = [STATF.from, STATF.to].join();
-  const pre = [['all', tr('Todo'), ','], ['year', tr('Este año'), `${y}-01-01,${y}-12-31`], ['last', tr('Año pasado'), `${y - 1}-01-01,${y - 1}-12-31`], ['12m', tr('Últimos 12 meses'), `${addDays(today(), -365)},${today()}`]];
   return `<div class="sfil">
       <div class="f"><label>${tr('Lector/a')}</label><select onchange="setStatF('who', this.value)"><option value="">${tr('Todos')}</option>${people.map(n => `<option value="${esc(n)}" ${norm(n) === norm(STATF.who) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       <div class="f"><label>${tr('Desde')}</label><input type="date" value="${STATF.from}" onchange="setStatF('from', this.value)"></div>
       <div class="f"><label>${tr('Hasta')}</label><input type="date" value="${STATF.to}" onchange="setStatF('to', this.value)"></div></div>
-    <div class="chips" style="justify-content:flex-start">${pre.map(([k, n, v]) => `<button class="chip ${cur === v ? 'on' : ''}" onclick="statRange('${k}')">${n}</button>`).join('')}</div>`;
+    <div class="chips" style="justify-content:flex-start">${rangeChips(STATF, 'statRange')}</div>`;
 }
 function setStatView(v) { STATVIEW = v; try { localStorage.setItem('libros.statview', v); } catch {} renderStats(); }
 const statToggle = () => `<div class="chips" style="justify-content:flex-start">${[['donut', '◔ ' + tr('Rosca')], ['bars', '▤ ' + tr('Barras')], ['table', '☷ ' + tr('Tabla')]]
@@ -635,7 +654,7 @@ function statCard(title, items, lead) {
 }
 function renderStats() {
   if (tab !== 'stats') return;
-  const reads = db.reads.filter(r => (!STATF.who || norm(r.who) === norm(STATF.who)) && (!STATF.from || r.date >= STATF.from) && (!STATF.to || r.date <= STATF.to));
+  const reads = db.reads.filter(r => (!STATF.who || norm(r.who) === norm(STATF.who)) && inRange(STATF, r.date));
   const add = (m, k, label) => { if (!k) return; (m[k] = m[k] || { label, n: 0 }).n++; };
   const byReader = {}, byAuthor = {}, byColl = {}, byYear = {}, byGenre = {}, byLang = {};
   for (const r of reads) {
@@ -960,7 +979,7 @@ function renderBanner() {
 function applyLang(l) {
   LANG = l; document.documentElement.lang = l;
   $('appTitle').textContent = document.title = tr('Mis libros');
-  $('bSearch').placeholder = tr('Buscar por título o autor…');
+  $('bSearch').placeholder = tr('Buscar por título, colección…');
   $('fAuthor').placeholder = tr('Autor…');
   $('fab').setAttribute('aria-label', fabLabel());
   $('statsBtn').innerHTML = lbl(tr('📊 Estadísticas'));
